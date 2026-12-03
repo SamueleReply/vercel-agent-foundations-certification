@@ -17,7 +17,10 @@ export async function GET(
   const startIndex = Number.isNaN(parsed) ? undefined : parsed;
 
   const run = getRun(id);
-  if (!(await run.exists)) {
+  // Only shopping runs: the admin agent's runs are never readable from here.
+  const found = await run.exists;
+  const workflowName = found ? await run.workflowName : "";
+  if (!found || !workflowName.includes("chatWorkflow") || workflowName.includes("adminChatWorkflow")) {
     return Response.json({ error: "Run not found." }, { status: 404 });
   }
 
