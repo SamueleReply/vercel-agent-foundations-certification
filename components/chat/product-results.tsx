@@ -41,12 +41,12 @@ export function ProductResults({
         {products.length} product{products.length === 1 ? "" : "s"}
         {scope ? ` · ${scope}` : ""}
       </p>
-      <ul className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2">
+      <ul className="-mx-1 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-1 pb-2">
         {products.map((p) => (
-          <li key={p.id} className="w-36 shrink-0 snap-start sm:w-40">
+          <li key={p.id} className="flex w-36 shrink-0 snap-start sm:w-40">
             <Link
               href={`/products/${p.slug}`}
-              className="group block overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group block w-full overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <div className="relative aspect-square bg-secondary">
                 {p.image && (

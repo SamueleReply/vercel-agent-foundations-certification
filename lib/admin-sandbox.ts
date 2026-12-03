@@ -59,13 +59,18 @@ export async function runBash(
     const [out, err] = await Promise.all([finished.stdout(), finished.stderr()]);
     const o = truncate(out);
     const e = truncate(err);
+    const durationMs = Date.now() - started;
+    // On timeout the SDK kills the process with SIGKILL (exit 137).
+    const timedOut = finished.exitCode === 137 && durationMs >= timeoutMs - 500;
     return {
-      exitCode: finished.exitCode,
+      exitCode: timedOut ? 124 : finished.exitCode,
       stdout: o.text,
-      stderr: e.text,
+      stderr: timedOut
+        ? `${e.text}\nCommand timed out after ${Math.round(timeoutMs / 1000)}s.`.trim()
+        : e.text,
       truncated: o.truncated || e.truncated,
-      timedOut: false,
-      durationMs: Date.now() - started,
+      timedOut,
+      durationMs,
     };
   } catch (error) {
     const durationMs = Date.now() - started;

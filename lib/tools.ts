@@ -275,7 +275,7 @@ export const shoppingTools = {
         .string()
         .min(1)
         .max(100)
-        .describe("Product id or slug, e.g. 'backpack'."),
+        .describe("Product id or slug, e.g. 'bottle_001'."),
     }),
     execute: async ({ idOrSlug }) =>
       guard(() => getProductDetailsStep(idOrSlug), "loading the product"),

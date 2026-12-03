@@ -79,3 +79,25 @@ Everything else (`Header`, `Footer`, `ProductCard`, `ProductGrid`, `PromoBanner`
 - `@vercel/analytics` only mounts when `NODE_ENV === 'production'` (see `app/layout.tsx`).
 - The repo is linked to v0 (`https://v0.app/chat/projects/prj_X7UGePkFlLC33RuxWiTZySFDcSzO`); merges to `main` auto-deploy via Vercel. v0 may push commits directly. When deploying, set `VERCEL_PROTECTION_BYPASS_SECRET` in the Vercel project's environment variables.
 - The root layout is intentionally synchronous so it doesn't opt routes out of static. `pnpm build` should report `/` as `○` (Static), `/products/[param]` as `●` (SSG), and `/search` as `ƒ` (Dynamic). If you ever convert the layout to `async function` and `await` something that uses `cookies()`/`headers()`/`searchParams`, you will silently switch every route back to dynamic — verify the build output after layout changes.
+
+## Agents
+
+Two durable agents (Workflow SDK `WorkflowAgent`, models via AI Gateway strings in `lib/models.ts`). Read `README.md` → "Agents" for the overview.
+
+- Shopping: `lib/tools.ts`, `lib/agent.ts` (prompt), `lib/workflows/chat-flow.ts`, `lib/workflows/return-flow.ts`, `/api/chat*`, `components/agent-chat.tsx`.
+- Admin: `lib/admin-tools.ts`, `lib/admin-agent.ts` (prompt), `lib/admin-sandbox.ts`, `lib/workflows/admin-chat-flow.ts`, `/api/admin/chat*`, `components/admin-agent-chat.tsx`. `proxy.ts` only guards `/admin` pages, so admin API routes call `isAdminRequest()` themselves.
+- Shared: `components/chat/durable-chat.tsx` (resumable `useChat` shell), `lib/tool-result.ts` (typed `ok/failure` results + retry classification), `lib/ui-stream.ts`.
+- Side effects and I/O live in `"use step"` functions. Tool `execute` wrappers run at workflow level and use `guard()` so exhausted retries become a `ToolFailure` instead of crashing the run. Retried steps must stay idempotent.
+- Tool results are rendered as components (`components/chat/*`), built from shadcn/ui, not AI Elements beyond the starter's `components/ai-elements/` chat primitives.
+- Typecheck with `npx tsc --noEmit` (the build ignores type errors, see `next.config.mjs`).
+- Two copies of `@ai-sdk/provider` can end up in the tree if `ai` and `@ai-sdk/workflow` drift apart; keep them updated together.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

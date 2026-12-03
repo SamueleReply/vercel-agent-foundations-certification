@@ -50,7 +50,7 @@ export function ProductDetail({ product }: { product: ProductDetails }) {
         >
           {images.map((src, i) => (
             <button
-              key={src}
+              key={`${src}-${i}`}
               type="button"
               onClick={() => setActive(i)}
               aria-label={`Show image ${i + 1}`}

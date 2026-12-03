@@ -5,14 +5,16 @@ A Next.js e-commerce app used as the hands-on project for the Vercel Agent Found
 The repo has two layers:
 
 1. **A working storefront** — products, search, product pages, cart, promotions, and categories, backed by the live Vercel Swag Store API. There is no local product or cart database; reads happen in Server Components and mutations go through Server Actions, so the deployment-protection secret never reaches the client.
-2. **A workshop scaffold** — the agent and workflow pieces (`lib/agent.ts`, `lib/tools.ts`, `lib/workflows/*`, the `/api/chat*` and `/api/admin/chat` routes) are intentionally left as stubs that return `501`. You implement them as you work through the certification chapters.
+2. **Two durable AI agents** built on the Workflow SDK and AI SDK 7: a customer-facing **shopping agent** (storefront chat, robot icon in the header) and an employee-facing **store admin agent** (`/admin`). See [Agents](#agents).
 
 ## Tech stack
 
 - **Next.js 16** (App Router) with **React 19**
 - **TypeScript** (`strict`), `@/*` path alias → project root
 - **Tailwind CSS v4** + **shadcn/ui** (new-york style); `lucide-react` icons
-- **AI SDK 7** (`ai`, `@ai-sdk/react`) for the agent chapters
+- **AI SDK 7** (`ai`, `@ai-sdk/react`) with models routed through **Vercel AI Gateway**
+- **Workflow SDK** (`workflow`, `@ai-sdk/workflow`) for durable, resumable agents
+- **Vercel Sandbox** (`@vercel/sandbox`) for the admin agent's computation and memory
 - **pnpm** (see `pnpm-lock.yaml`)
 
 ## Getting started
@@ -27,7 +29,14 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-The storefront only needs `BYPASS_SECRET` to run. The `STORE_BUSINESS_AGENT_*` variables are only required once you reach the admin-agent chapter.
+Model calls and the admin sandbox authenticate with the Vercel OIDC token. Link the project and pull a development token (it expires after 12 hours, so pull again when AI Gateway or Sandbox calls start failing with auth errors):
+
+```bash
+vercel link
+vercel env pull .env.local
+```
+
+AI Gateway free credit needs a payment method on the Vercel team before the first model call works.
 
 ## Environment variables
 
@@ -35,12 +44,34 @@ The storefront only needs `BYPASS_SECRET` to run. The `STORE_BUSINESS_AGENT_*` v
 | --- | --- | --- |
 | `BYPASS_SECRET` | Yes | Vercel deployment-protection bypass secret. Sent as the `x-vercel-protection-bypass` header on every API call. Server-only — never give it a `NEXT_PUBLIC_` prefix. |
 | `API_BASE_URL` | No | Override the backend API base URL. Defaults to `https://vercel-agentic-swag-store-api.vercel.app/api`. |
-| `STORE_BUSINESS_AGENT_URL` | Admin chat only | HTTP base URL of the deployed store-business-agent. |
-| `STORE_BUSINESS_AGENT_BASIC_USER` | Admin chat only | HTTP Basic auth user matching the agent's `ADMIN_AGENT_BASIC_USER`. |
-| `STORE_BUSINESS_AGENT_BASIC_PASSWORD` | Admin chat only | HTTP Basic auth password matching the agent's `ADMIN_AGENT_BASIC_PASSWORD`. |
+| `VERCEL_OIDC_TOKEN` | Locally | Authenticates AI Gateway and Vercel Sandbox. Pulled by `vercel env pull`; managed automatically on Vercel. |
 | `NEXT_PUBLIC_SITE_URL` | No | Public site URL used for metadata. Defaults to `http://localhost:3000`. |
 
 `.env.local` is gitignored; `.env.example` is the redacted template.
+
+## Agents
+
+Both agents are `WorkflowAgent`s running inside Vercel Workflows: every model call and tool call is a durable step that is retried on transient failure, and each chat turn is a run whose output stream can be reattached after a dropped connection or page refresh (`WorkflowChatTransport` + a `getRun` stream route). Tool results come back as typed `ok / failure` objects, so invalid input, missing records, empty results and service errors are reported instead of being papered over.
+
+| | Shopping agent | Store admin agent |
+| --- | --- | --- |
+| Where | Storefront chat panel | `/admin` (password gate, API routes check the same cookie) |
+| Workflow | `lib/workflows/chat-flow.ts` | `lib/workflows/admin-chat-flow.ts` |
+| Routes | `/api/chat`, `/api/chat/[id]/stream` | `/api/admin/chat`, `/api/admin/chat/[id]/stream` |
+| Tools | `searchProducts`, `getAllCategories`, `getProductDetails`, `returnOrder` (`lib/tools.ts`) | `getSupportTickets`, `getReturnsHistory`, `getInventoryStock`, `getSalesAnalytics`, catalog search, `bash`, `saveMemory` (`lib/admin-tools.ts`) |
+| Extras | Product cards and detail in chat; returns run as their own workflow (`lib/workflows/return-flow.ts`) with one step per side effect | Back-office data is read-only; arithmetic and joins run in Vercel Sandbox; memory lives in the sandbox |
+
+The two conversations are kept apart: separate workflows, separate tools, separate storage keys, and the stream routes refuse to serve the other agent's runs.
+
+**Returns.** `returnOrder` validates the order, starts `returnWorkflow` and answers as soon as it has started, so the chat confirms the filing immediately. The workflow runs notify-customer, pre-authorize-refund and file-return as separate retried steps; a retry resumes after the steps that already completed instead of repeating them. A second request for the same order attaches to the run already in progress.
+
+**Admin sandbox and memory.** One persistent, named sandbox holds `memory.md`, the full data each tool fetched (`data/*.json`) and scratch space for `bash`. The workflow reads `memory.md` in application code at the start of every turn and puts it in the agent's instructions; a missing file means an empty memory. The agent adds to it with `saveMemory`. No application secret is ever written into the sandbox.
+
+## Design decisions
+
+- **shadcn/ui instead of AI Elements.** The chat shell uses the starter's primitives in `components/ai-elements/` (conversation, message, prompt input, suggestions), which are themselves shadcn/ui components. Everything built on top for this project (product cards and carousel, product detail, tables, command output, status and error states) is composed from shadcn/ui components in `components/ui/` rather than installing further AI Elements. This is a deliberate choice, not an omission.
+- **Single-turn runs.** The client sends the full message history with each turn, so every turn runs on the latest deployment and no server-side chat store is needed. The conversation is kept in `sessionStorage` so it survives a refresh.
+- **Tool results as data, not prose.** Tools return typed objects and the UI renders them as components; the model is told not to repeat them in text.
 
 ## Scripts
 
