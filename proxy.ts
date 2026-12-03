@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { ADMIN_COOKIE_NAME, ADMIN_PASSWORD } from "@/lib/admin-auth";
+import { ADMIN_COOKIE_NAME, isValidAdminCookie } from "@/lib/admin-auth";
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith("/admin/login")) {
@@ -10,7 +10,7 @@ export function proxy(request: NextRequest) {
   }
 
   const cookie = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
-  if (cookie === ADMIN_PASSWORD) {
+  if (await isValidAdminCookie(cookie)) {
     return NextResponse.next();
   }
 

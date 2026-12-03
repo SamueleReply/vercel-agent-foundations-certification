@@ -44,6 +44,7 @@ AI Gateway free credit needs a payment method on the Vercel team before the firs
 | --- | --- | --- |
 | `BYPASS_SECRET` | Yes | Vercel deployment-protection bypass secret. Sent as the `x-vercel-protection-bypass` header on every API call. Server-only — never give it a `NEXT_PUBLIC_` prefix. |
 | `API_BASE_URL` | No | Override the backend API base URL. Defaults to `https://vercel-agentic-swag-store-api.vercel.app/api`. |
+| `ADMIN_PASSWORD` | Yes | Password for `/admin`. Server-only; never in source. With it unset, nobody can sign in. The login cookie stores a SHA-256 derived token, not the password. Also set in Vercel (Production and Preview as a secret, Development as plain). |
 | `VERCEL_OIDC_TOKEN` | Locally | Authenticates AI Gateway and Vercel Sandbox. Pulled by `vercel env pull`; managed automatically on Vercel. |
 | `NEXT_PUBLIC_SITE_URL` | No | Public site URL used for metadata. Defaults to `http://localhost:3000`. |
 

@@ -16,11 +16,20 @@ export type ToolFailure = {
 export type ToolSuccess<T> = { ok: true } & T;
 export type ToolResult<T> = ToolSuccess<T> | ToolFailure;
 
+/** Last line of defence: never let a configured secret reach a tool result. */
+function redact(text: string): string {
+  let out = text;
+  for (const secret of [process.env.BYPASS_SECRET, process.env.ADMIN_PASSWORD]) {
+    if (secret) out = out.split(secret).join("[redacted]");
+  }
+  return out;
+}
+
 export function failure(
   kind: ToolFailure["kind"],
   message: string,
 ): ToolFailure {
-  return { ok: false, kind, message };
+  return { ok: false, kind, message: redact(message) };
 }
 
 /**
