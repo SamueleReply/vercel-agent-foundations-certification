@@ -23,7 +23,7 @@ Prerequisites: Node.js 22+ and [pnpm](https://pnpm.io).
 
 ```bash
 pnpm install
-cp .env.example .env.local   # then fill in BYPASS_SECRET
+cp .env.example .env.local   # then fill in ADMIN_PASSWORD (see below for the rest)
 pnpm dev
 ```
 
@@ -42,7 +42,7 @@ AI Gateway free credit needs a payment method on the Vercel team before the firs
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `BYPASS_SECRET` | Yes | Vercel deployment-protection bypass secret. Sent as the `x-vercel-protection-bypass` header on every API call. Server-only — never give it a `NEXT_PUBLIC_` prefix. |
+| `BYPASS_SECRET` | If the API is protected | Vercel deployment-protection bypass secret. Sent as the `x-vercel-protection-bypass` header on every API call. Server-only — never give it a `NEXT_PUBLIC_` prefix. |
 | `API_BASE_URL` | No | Override the backend API base URL. Defaults to `https://vercel-agentic-swag-store-api.vercel.app/api`. |
 | `ADMIN_PASSWORD` | Yes | Password for `/admin`. Server-only; never in source. With it unset, nobody can sign in. The login cookie stores a SHA-256 derived token, not the password. Also set in Vercel (Production and Preview as a secret, Development as plain). |
 | `VERCEL_OIDC_TOKEN` | Locally | Authenticates AI Gateway and Vercel Sandbox. Pulled by `vercel env pull`; managed automatically on Vercel. |
@@ -90,29 +90,31 @@ There is no test framework configured.
 ```
 app/
   (store)/                 # storefront route group
-    page.tsx               # / — home (force-static, revalidate 60)
+    page.tsx               # / — home (static)
     search/                # /search — dynamic, reads ?q & ?category
     products/[param]/      # /products/:idOrSlug — SSG product detail
-  admin/                   # /admin dashboard + /admin/login (demo auth)
+  admin/                   # /admin chat + /admin/login
   api/
-    chat/route.ts          # customer chat — workshop stub (501)
-    chat/[id]/stream/      # durable-agent stream resume — workshop stub (501)
-    admin/chat/route.ts    # admin agent chat — workshop stub (501)
+    chat/route.ts          # shopping agent: starts a durable run
+    chat/[id]/stream/      # reattach to a shopping run's stream
+    admin/chat/route.ts    # admin agent: starts a durable run (admin-only)
+    admin/chat/[id]/stream/
   layout.tsx               # synchronous root layout (keeps routes statically renderable)
 lib/
   api.ts                   # typed fetch wrapper for the Swag Store API (server-only)
-  types.ts                 # shared API/domain types
-  format.ts                # formatPrice() — API prices are integer cents
-  cart-token.ts            # httpOnly cart_token cookie helpers
-  cart-actions.ts          # 'use server' cart mutations (revalidateTag('cart'))
-  admin-auth.ts            # demo admin auth constants
-  admin-actions.ts         # 'use server' admin login/logout
-  agent.ts, tools.ts       # workshop stubs — your agent + its tools
-  workflows/               # workshop stubs — chat / admin-chat / return flows
+  types.ts, format.ts      # shared types; formatPrice() — API prices are integer cents
+  cart-*.ts                # cart token cookie + Server Actions
+  models.ts                # AI Gateway model ids
+  tools.ts, agent.ts       # shopping agent: tools and system prompt
+  admin-tools.ts, admin-agent.ts, admin-sandbox.ts   # admin agent: tools, prompt, Vercel Sandbox
+  tool-result.ts           # typed ok/failure tool results, retry classification, redaction
+  admin-auth.ts, admin-request.ts, admin-actions.ts  # admin gate (ADMIN_PASSWORD)
+  workflows/               # chat-flow, return-flow, admin-chat-flow (Workflow SDK)
 components/
-  cart-*.tsx               # cart provider, button, and sheet (client)
-  agent-chat.tsx, admin-agent-chat.tsx, ai-elements/   # chat UI (workshop)
-  header, footer, product-*, promo-banner, category-showcase, ...
+  chat/                    # durable chat shell + generative UI for tool results
+  agent-chat.tsx, admin-agent-chat.tsx, ai-elements/ # chat entry points and primitives
+  cart-*.tsx, header, footer, product-*, ...
+proxy.ts                   # guards /admin pages
 ```
 
 ## How it works
@@ -127,8 +129,8 @@ Render modes: `/` is **static** (`force-static`, `revalidate = 60`), `/products/
 
 ### Admin
 
-`/admin` is gated behind `/admin/login` with a simple demo cookie set by `lib/admin-actions.ts`. The dashboard hosts the admin agent chat UI, which posts to `/api/admin/chat`. That route — like the customer `/api/chat` routes — is a workshop stub until you complete the corresponding chapter.
+`/admin` is gated behind `/admin/login`. The password comes from `ADMIN_PASSWORD`; the session cookie holds a derived token, not the password. `proxy.ts` guards the pages and the admin API routes check the same cookie themselves. The chat posts to `/api/admin/chat`. See [Agents](#agents).
 
 ## Deployment
 
-Deploys to [Vercel](https://vercel.com). In the project's environment variables set `BYPASS_SECRET` (and the `STORE_BUSINESS_AGENT_*` values if you've built the admin-agent chapter). `images.remotePatterns` in `next.config.mjs` is whitelisted for the Vercel Blob hosts the API serves product images from — add hostnames there if the API starts returning images from a new domain.
+Deploys to [Vercel](https://vercel.com); merges to `main` redeploy. Set `ADMIN_PASSWORD` (and `BYPASS_SECRET` if the store API is protected) in the project's environment variables. AI Gateway and Vercel Sandbox authenticate with the deployment's OIDC token, so no extra key is needed on Vercel. After changing Production variables, redeploy. `images.remotePatterns` in `next.config.mjs` is whitelisted for the Vercel Blob hosts the API serves product images from.
